@@ -973,7 +973,8 @@ GRAMS_TOF_CommandDispatch::GRAMS_TOF_CommandDispatch(
         macroLoopThread_ = std::thread([this]() {
             bool success = this->executeMacroSequence("Stage0_Prebreakdown_BN", "stage0_prebreakdown_bn", {
                 TOFCommandCode::RESET_DAQ,
-                TOFCommandCode::READ_TEMPERATURE_SENSORS,
+                //TOFCommandCode::READ_TEMPERATURE_SENSORS,
+                TOFCommandCode::READ_TEMPERATURE_SENSORS_SINGLE,
                 TOFCommandCode::ACQUIRE_THRESHOLD_CALIBRATION_BN,
                 TOFCommandCode::PROCESS_THRESHOLD_CALIBRATION,
                 TOFCommandCode::MAKE_SIMPLE_DISC_SET_TABLE,
