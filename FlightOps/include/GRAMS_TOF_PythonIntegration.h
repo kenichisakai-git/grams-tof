@@ -46,6 +46,20 @@ public:
                                               int vth_t2,
                                               int vth_e,
                                               const std::string& outputPath);
+    // Update vth_* of an existing disc settings table (-1 = unchanged for vth, -1 = all for IDs)
+    bool runPetsysSetDiscThreshold(const std::string& scriptPath,
+                                   const std::string& tablePath,
+                                   int vth_t1,
+                                   int vth_t2,
+                                   int vth_e,
+                                   int portID,
+                                   int slaveID,
+                                   int chipID,
+                                   int channelID);
+    // Replace the whole disc settings table with a prepared file (validated, backed up)
+    bool runPetsysLoadDiscSettings(const std::string& scriptPath,
+                                   const std::string& tablePath,
+                                   const std::string& sourcePath);
     bool runPetsysReadTemperatureSensors(const std::string& scriptPath,
                                          double acq_time,
                                          double interval,

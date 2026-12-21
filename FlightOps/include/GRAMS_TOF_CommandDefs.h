@@ -28,6 +28,8 @@ enum class TOFCommandCode : uint16_t {
     STOP_ASIC_TEMP_RECORD            = 0x510F,
     READ_TEMPERATURE_SENSORS_SINGLE  = 0x5110,
     SEND_PULSE_TRAIN                 = 0x5111,
+    SET_DISC_THRESHOLD               = 0x5112,
+    LOAD_DISC_SETTINGS               = 0x5113,
 
     PROCESS_THRESHOLD_CALIBRATION    = 0x5200,
     PROCESS_TDC_CALIBRATION          = 0x5201,
@@ -91,6 +93,8 @@ inline std::ostream& operator<<(std::ostream& os, TOFCommandCode code) {
         case TOFCommandCode::STOP_ASIC_TEMP_RECORD:            return os << "STOP_ASIC_TEMP_RECORD";
         case TOFCommandCode::READ_TEMPERATURE_SENSORS_SINGLE:  return os << "READ_TEMPERATURE_SENSORS_SINGLE";
         case TOFCommandCode::SEND_PULSE_TRAIN:                 return os << "SEND_PULSE_TRAIN";
+        case TOFCommandCode::SET_DISC_THRESHOLD:               return os << "SET_DISC_THRESHOLD";
+        case TOFCommandCode::LOAD_DISC_SETTINGS:               return os << "LOAD_DISC_SETTINGS";
 
         case TOFCommandCode::PROCESS_THRESHOLD_CALIBRATION:    return os << "PROCESS_THRESHOLD_CALIBRATION";
         case TOFCommandCode::PROCESS_TDC_CALIBRATION:          return os << "PROCESS_TDC_CALIBRATION";
@@ -155,6 +159,8 @@ inline CommunicationCodes toCommCode(TOFCommandCode code) {
         case TOFCommandCode::STOP_ASIC_TEMP_RECORD:            return CommunicationCodes::TOF_Stop_Asic_Temp_Record;
         case TOFCommandCode::READ_TEMPERATURE_SENSORS_SINGLE:  return CommunicationCodes::TOF_Read_Temperature_Sensors_Single;
         case TOFCommandCode::SEND_PULSE_TRAIN:                 return CommunicationCodes::TOF_Send_Pulse_Train;
+        case TOFCommandCode::SET_DISC_THRESHOLD:               return CommunicationCodes::TOF_Set_Disc_Threshold;
+        case TOFCommandCode::LOAD_DISC_SETTINGS:               return CommunicationCodes::TOF_Load_Disc_Settings;
 
         case TOFCommandCode::PROCESS_THRESHOLD_CALIBRATION:    return CommunicationCodes::TOF_Process_Threshold_Calibration;
         case TOFCommandCode::PROCESS_TDC_CALIBRATION:          return CommunicationCodes::TOF_Process_TDC_Calibration;
@@ -217,6 +223,8 @@ inline TOFCommandCode toTOFCommand(CommunicationCodes code) {
         case CommunicationCodes::TOF_Stop_Asic_Temp_Record:            return TOFCommandCode::STOP_ASIC_TEMP_RECORD;
         case CommunicationCodes::TOF_Read_Temperature_Sensors_Single:  return TOFCommandCode::READ_TEMPERATURE_SENSORS_SINGLE;
         case CommunicationCodes::TOF_Send_Pulse_Train:                 return TOFCommandCode::SEND_PULSE_TRAIN; 
+        case CommunicationCodes::TOF_Set_Disc_Threshold:               return TOFCommandCode::SET_DISC_THRESHOLD;
+        case CommunicationCodes::TOF_Load_Disc_Settings:               return TOFCommandCode::LOAD_DISC_SETTINGS;
 
         case CommunicationCodes::TOF_Process_Threshold_Calibration:    return TOFCommandCode::PROCESS_THRESHOLD_CALIBRATION;
         case CommunicationCodes::TOF_Process_TDC_Calibration:          return TOFCommandCode::PROCESS_TDC_CALIBRATION;

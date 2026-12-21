@@ -232,6 +232,36 @@ GRAMS_TOF_CommandDispatch::GRAMS_TOF_CommandDispatch(
         });
     };
 
+    // SET_DISC_THRESHOLD
+    // argv: [vth_t1, vth_t2, vth_e, portID, slaveID, chipID, channelID]
+    // 0xFFFFFFFF (-1 as int) means "unchanged" for vth_* and "all" for the ID selectors.
+    table_[TOFCommandCode::SET_DISC_THRESHOLD] = [&](const GRAMS_TOF_CommandDispatch::CommandArgs& argv) {
+        return executeSimpleCommand(TOFCommandCode::SET_DISC_THRESHOLD, [&]() {
+            Logger::instance().info("[CommandDispatch] Executing set_disc_threshold.py script...");
+            // Missing trailing args default to -1 (unchanged / all)
+            auto arg = [&](size_t i) { return argv.size() > i ? static_cast<int>(argv[i]) : -1; };
+            return pyint_.runPetsysSetDiscThreshold(
+                "scripts.set_disc_threshold",
+                config.getString("main", "disc_settings_table"),
+                arg(0), arg(1), arg(2), arg(3), arg(4), arg(5), arg(6)
+            );
+        });
+    };
+
+    // LOAD_DISC_SETTINGS
+    // Replace disc_settings.tsv with <config dir>/disc_settings_preset.tsv (prepared in advance).
+    table_[TOFCommandCode::LOAD_DISC_SETTINGS] = [&](const GRAMS_TOF_CommandDispatch::CommandArgs& argv) {
+        return executeSimpleCommand(TOFCommandCode::LOAD_DISC_SETTINGS, [&]() {
+            const std::string presetPath = config.getConfigDir() + "/disc_settings_preset.tsv";
+            Logger::instance().info("[CommandDispatch] Loading disc settings from {}", presetPath);
+            return pyint_.runPetsysLoadDiscSettings(
+                "scripts.set_disc_threshold",
+                config.getString("main", "disc_settings_table"),
+                presetPath
+            );
+        });
+    };
+
     // READ_TEMPERATURE_SENSORS
     table_[TOFCommandCode::READ_TEMPERATURE_SENSORS] = [&](const GRAMS_TOF_CommandDispatch::CommandArgs& argv) {
         try {
