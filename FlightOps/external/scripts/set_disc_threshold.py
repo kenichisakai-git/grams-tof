@@ -69,7 +69,8 @@ def _backup_table(table_path):
 
 
 def set_disc_threshold(table_path, vth_t1, vth_t2, vth_e,
-                       port_id=UNSET, slave_id=UNSET, chip_id=UNSET, channel_id=UNSET):
+                       port_id=UNSET, slave_id=UNSET, chip_id=UNSET, channel_id=UNSET,
+                       backup=True):
     print("set_disc_threshold called with:", table_path, vth_t1, vth_t2, vth_e,
           port_id, slave_id, chip_id, channel_id)
 
@@ -107,17 +108,20 @@ def set_disc_threshold(table_path, vth_t1, vth_t2, vth_e,
               "port=%d slave=%d chip=%d channel=%d" % selector)
         return False
 
-    _backup_table(table_path)
+    # A scan rewrites the table at every point, so it can disable the backup
+    if backup:
+        _backup_table(table_path)
     _write_table_atomic(table_path, rows)
     print("[set_disc_threshold] Updated %d channel(s) in %s" % (n_changed, table_path))
     return True
 
 
 def safe_set_disc_threshold(table_path, vth_t1, vth_t2, vth_e,
-                            port_id=UNSET, slave_id=UNSET, chip_id=UNSET, channel_id=UNSET):
+                            port_id=UNSET, slave_id=UNSET, chip_id=UNSET, channel_id=UNSET,
+                            backup=True):
     try:
         return set_disc_threshold(table_path, vth_t1, vth_t2, vth_e,
-                                  port_id, slave_id, chip_id, channel_id)
+                                  port_id, slave_id, chip_id, channel_id, backup)
     except Exception as e:
         print("[Python] Caught exception:", e)
         if os.environ.get("DEBUG"):

@@ -55,7 +55,8 @@ public:
                                    int portID,
                                    int slaveID,
                                    int chipID,
-                                   int channelID);
+                                   int channelID,
+                                   bool backup = true);
     // Replace the whole disc settings table with a prepared file (validated, backed up)
     bool runPetsysLoadDiscSettings(const std::string& scriptPath,
                                    const std::string& tablePath,

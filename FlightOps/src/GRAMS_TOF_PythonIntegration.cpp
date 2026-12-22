@@ -191,10 +191,11 @@ explicit PythonIntegrationImpl(GRAMS_TOF_DAQManager& daq)
                                    int portID,
                                    int slaveID,
                                    int chipID,
-                                   int channelID) {
+                                   int channelID,
+                                   bool backup) {
         return runPythonFunction(scriptPath, "safe_set_disc_threshold",
                                  tablePath, vth_t1, vth_t2, vth_e,
-                                 portID, slaveID, chipID, channelID);
+                                 portID, slaveID, chipID, channelID, backup);
     }
 
     bool runPetsysLoadDiscSettings(const std::string& scriptPath,
@@ -324,9 +325,10 @@ public:
                                    int portID,
                                    int slaveID,
                                    int chipID,
-                                   int channelID) {
+                                   int channelID,
+                                   bool backup) {
         return impl_->runPetsysSetDiscThreshold(scriptPath, tablePath, vth_t1, vth_t2, vth_e,
-                                                portID, slaveID, chipID, channelID);
+                                                portID, slaveID, chipID, channelID, backup);
     }
     bool runPetsysLoadDiscSettings(const std::string& scriptPath,
                                    const std::string& tablePath,
@@ -478,9 +480,10 @@ bool GRAMS_TOF_PythonIntegration::runPetsysSetDiscThreshold(
     int portID,
     int slaveID,
     int chipID,
-    int channelID) {
+    int channelID,
+    bool backup) {
     return impl_->runPetsysSetDiscThreshold(scriptPath, tablePath, vth_t1, vth_t2, vth_e,
-                                            portID, slaveID, chipID, channelID);
+                                            portID, slaveID, chipID, channelID, backup);
 }
 
 bool GRAMS_TOF_PythonIntegration::runPetsysLoadDiscSettings(

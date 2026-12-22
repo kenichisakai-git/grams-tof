@@ -148,6 +148,7 @@ enum class CommunicationCodes : uint16_t {
   TOF_Macro_Stage1_Unbiased_TDC        = construct_code(0x601, COM_SUBSYSTEM_TOF_MSK),
   TOF_Macro_Stage2_Prebreakdown_QDC    = construct_code(0x602, COM_SUBSYSTEM_TOF_MSK),
   TOF_Macro_Stage3_Operational_D       = construct_code(0x603, COM_SUBSYSTEM_TOF_MSK),
+  TOF_Macro_Threshold_Scan             = construct_code(0x502, COM_SUBSYSTEM_TOF_MSK),
 
   TOF_Macro_Auto_Run_Cycle             = construct_code(0x700, COM_SUBSYSTEM_TOF_MSK),
 

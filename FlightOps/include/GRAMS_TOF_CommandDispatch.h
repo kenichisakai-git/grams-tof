@@ -1,6 +1,7 @@
 #pragma once
 
 #include <unordered_map>
+#include <map>
 #include <functional>
 #include <string>
 #include <vector>
@@ -48,6 +49,13 @@ private:
     std::atomic<bool> daqRunning_{false};
     std::mutex daqMutex_;
 
+    // One macro step: a command with its own arguments
+    struct MacroStep {
+        TOFCommandCode code;
+        CommandArgs args;
+        MacroStep(TOFCommandCode c, CommandArgs a = {}) : code(c), args(std::move(a)) {}
+    };
+
     // Managed Background Process Tracking
     struct BackgroundTask {
         TOFCommandCode commandCode;
@@ -92,6 +100,29 @@ private:
     bool executeMacroSequence(const std::string& macroName, 
                               const std::string& vaultSubDir, 
                               const std::vector<TOFCommandCode>& sequence);
+    // Same as executeMacroSequence, but every step carries its own arguments
+    bool executeMacroSteps(const std::string& macroName,
+                           const std::string& vaultSubDir,
+                           const std::vector<MacroStep>& steps);
+
+    // Generic threshold-scan framework. It does not know what the macro does.
+    //  - The scan points (T1/T2/E value lists, loop order) come from <config dir>/threshold_scan.ini.
+    //  - For every selected point the macro 'sequence' runs once, in its own vault directory
+    //    <vaultSubDir>/<T1>_<T2>_<E> (2 digits each, e.g. 10_05_20).
+    //  - ( SET_DISC_THRESHOLD for the point ) is inserted right before 'scanStep' in the macro, so that
+    //    steps like MAKE_SIMPLE_DISC_SET_TABLE earlier in the macro cannot overwrite it.
+    //  - scanStepArgs(point, settings) builds the arguments of scanStep ('settings' holds all key/value
+    //    pairs of threshold_scan.ini); it may throw to reject the settings.
+    // t1Filter < 0: all T1 values; otherwise only the points with that T1.
+    // firstPoint/numPoints select a range of the (filtered) points (numPoints = 0: to the end).
+    struct ScanPoint { size_t index; int t1, t2, e; };
+    using ScanSettings = std::map<std::string, std::string>;
+    bool executeThresholdScan(const std::string& macroName,
+                              const std::string& vaultSubDir,
+                              const std::vector<TOFCommandCode>& sequence,
+                              TOFCommandCode scanStep,
+                              const std::function<CommandArgs(const ScanPoint&, const ScanSettings&)>& scanStepArgs,
+                              int t1Filter, size_t firstPoint, size_t numPoints);
     bool executeMacroLoop(const std::string& macroName, 
                           const std::string& vaultSubDir, 
                           const std::vector<TOFCommandCode>& sequence,
