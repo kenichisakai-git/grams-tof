@@ -183,6 +183,27 @@ explicit PythonIntegrationImpl(GRAMS_TOF_DAQManager& daq)
                                  configPath, vth_t1, vth_t2, vth_e, outputPath);
     }
 
+    bool runPetsysSetDiscThreshold(const std::string& scriptPath,
+                                   const std::string& tablePath,
+                                   int vth_t1,
+                                   int vth_t2,
+                                   int vth_e,
+                                   int portID,
+                                   int slaveID,
+                                   int chipID,
+                                   int channelID,
+                                   bool backup) {
+        return runPythonFunction(scriptPath, "safe_set_disc_threshold",
+                                 tablePath, vth_t1, vth_t2, vth_e,
+                                 portID, slaveID, chipID, channelID, backup);
+    }
+
+    bool runPetsysLoadDiscSettings(const std::string& scriptPath,
+                                   const std::string& tablePath,
+                                   const std::string& sourcePath) {
+        return runPythonFunction(scriptPath, "safe_load_disc_settings", tablePath, sourcePath);
+    }
+
     bool runPetsysReadTemperatureSensors(const std::string& scriptPath,
                                          double acq_time = 0.0,
                                          double interval = 60.0,
@@ -296,6 +317,24 @@ public:
                                               const std::string& outputPath) {
         return impl_->runPetsysMakeSimpleDiscSettingsTable(scriptPath, configPath, vth_t1, vth_t2, vth_e, outputPath);
     }
+    bool runPetsysSetDiscThreshold(const std::string& scriptPath,
+                                   const std::string& tablePath,
+                                   int vth_t1,
+                                   int vth_t2,
+                                   int vth_e,
+                                   int portID,
+                                   int slaveID,
+                                   int chipID,
+                                   int channelID,
+                                   bool backup) {
+        return impl_->runPetsysSetDiscThreshold(scriptPath, tablePath, vth_t1, vth_t2, vth_e,
+                                                portID, slaveID, chipID, channelID, backup);
+    }
+    bool runPetsysLoadDiscSettings(const std::string& scriptPath,
+                                   const std::string& tablePath,
+                                   const std::string& sourcePath) {
+        return impl_->runPetsysLoadDiscSettings(scriptPath, tablePath, sourcePath);
+    }
     bool runPetsysReadTemperatureSensors(const std::string& scriptPath,
                                          double acq_time,
                                          double interval,
@@ -358,6 +397,7 @@ GRAMS_TOF_PythonIntegration::GRAMS_TOF_PythonIntegration(GRAMS_TOF_DAQManager& d
     loadPythonScript(resolveScriptPath("make_simple_bias_settings_table.py"));
     loadPythonScript(resolveScriptPath("make_simple_channel_map.py"));
     loadPythonScript(resolveScriptPath("make_simple_disc_settings_table.py"));
+    loadPythonScript(resolveScriptPath("set_disc_threshold.py"));
     loadPythonScript(resolveScriptPath("read_temperature_sensors.py"));
     loadPythonScript(resolveScriptPath("acquire_threshold_calibration.py"));
     loadPythonScript(resolveScriptPath("acquire_qdc_calibration.py"));
@@ -429,6 +469,28 @@ bool GRAMS_TOF_PythonIntegration::runPetsysMakeSimpleDiscSettingsTable(
     int vth_e,
     const std::string& outputPath) {
    return impl_->runPetsysMakeSimpleDiscSettingsTable(scriptPath, configPath, vth_t1, vth_t2, vth_e, outputPath);
+}
+
+bool GRAMS_TOF_PythonIntegration::runPetsysSetDiscThreshold(
+    const std::string& scriptPath,
+    const std::string& tablePath,
+    int vth_t1,
+    int vth_t2,
+    int vth_e,
+    int portID,
+    int slaveID,
+    int chipID,
+    int channelID,
+    bool backup) {
+    return impl_->runPetsysSetDiscThreshold(scriptPath, tablePath, vth_t1, vth_t2, vth_e,
+                                            portID, slaveID, chipID, channelID, backup);
+}
+
+bool GRAMS_TOF_PythonIntegration::runPetsysLoadDiscSettings(
+    const std::string& scriptPath,
+    const std::string& tablePath,
+    const std::string& sourcePath) {
+    return impl_->runPetsysLoadDiscSettings(scriptPath, tablePath, sourcePath);
 }
 
 bool GRAMS_TOF_PythonIntegration::runPetsysReadTemperatureSensors(

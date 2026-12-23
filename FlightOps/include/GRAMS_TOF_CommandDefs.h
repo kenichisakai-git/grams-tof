@@ -28,6 +28,8 @@ enum class TOFCommandCode : uint16_t {
     STOP_ASIC_TEMP_RECORD            = 0x510F,
     READ_TEMPERATURE_SENSORS_SINGLE  = 0x5110,
     SEND_PULSE_TRAIN                 = 0x5111,
+    SET_DISC_THRESHOLD               = 0x5112,
+    LOAD_DISC_SETTINGS               = 0x5113,
 
     PROCESS_THRESHOLD_CALIBRATION    = 0x5200,
     PROCESS_TDC_CALIBRATION          = 0x5201,
@@ -49,6 +51,7 @@ enum class TOFCommandCode : uint16_t {
     MACRO_STAGE1_UNBIASED_TDC        = 0x5601,
     MACRO_STAGE2_PREBREAKDOWN_QDC    = 0x5602, 
     MACRO_STAGE3_OPERATIONAL_D       = 0x5603,
+    MACRO_THRESHOLD_SCAN             = 0x5502,
 
     MACRO_AUTO_RUN_CYCLE             = 0x5700,
 
@@ -91,6 +94,8 @@ inline std::ostream& operator<<(std::ostream& os, TOFCommandCode code) {
         case TOFCommandCode::STOP_ASIC_TEMP_RECORD:            return os << "STOP_ASIC_TEMP_RECORD";
         case TOFCommandCode::READ_TEMPERATURE_SENSORS_SINGLE:  return os << "READ_TEMPERATURE_SENSORS_SINGLE";
         case TOFCommandCode::SEND_PULSE_TRAIN:                 return os << "SEND_PULSE_TRAIN";
+        case TOFCommandCode::SET_DISC_THRESHOLD:               return os << "SET_DISC_THRESHOLD";
+        case TOFCommandCode::LOAD_DISC_SETTINGS:               return os << "LOAD_DISC_SETTINGS";
 
         case TOFCommandCode::PROCESS_THRESHOLD_CALIBRATION:    return os << "PROCESS_THRESHOLD_CALIBRATION";
         case TOFCommandCode::PROCESS_TDC_CALIBRATION:          return os << "PROCESS_TDC_CALIBRATION";
@@ -112,6 +117,7 @@ inline std::ostream& operator<<(std::ostream& os, TOFCommandCode code) {
         case TOFCommandCode::MACRO_STAGE1_UNBIASED_TDC:        return os << "MACRO_STAGE1_UNBIASED_TDC";
         case TOFCommandCode::MACRO_STAGE2_PREBREAKDOWN_QDC:    return os << "MACRO_STAGE2_PREBREAKDOWN_QDC";
         case TOFCommandCode::MACRO_STAGE3_OPERATIONAL_D:       return os << "MACRO_STAGE3_OPERATIONAL_D";
+        case TOFCommandCode::MACRO_THRESHOLD_SCAN:      return os << "MACRO_THRESHOLD_SCAN";
 
         case TOFCommandCode::MACRO_AUTO_RUN_CYCLE:             return os << "MACRO_AUTO_RUN_CYCLE";
 
@@ -155,6 +161,8 @@ inline CommunicationCodes toCommCode(TOFCommandCode code) {
         case TOFCommandCode::STOP_ASIC_TEMP_RECORD:            return CommunicationCodes::TOF_Stop_Asic_Temp_Record;
         case TOFCommandCode::READ_TEMPERATURE_SENSORS_SINGLE:  return CommunicationCodes::TOF_Read_Temperature_Sensors_Single;
         case TOFCommandCode::SEND_PULSE_TRAIN:                 return CommunicationCodes::TOF_Send_Pulse_Train;
+        case TOFCommandCode::SET_DISC_THRESHOLD:               return CommunicationCodes::TOF_Set_Disc_Threshold;
+        case TOFCommandCode::LOAD_DISC_SETTINGS:               return CommunicationCodes::TOF_Load_Disc_Settings;
 
         case TOFCommandCode::PROCESS_THRESHOLD_CALIBRATION:    return CommunicationCodes::TOF_Process_Threshold_Calibration;
         case TOFCommandCode::PROCESS_TDC_CALIBRATION:          return CommunicationCodes::TOF_Process_TDC_Calibration;
@@ -178,6 +186,7 @@ inline CommunicationCodes toCommCode(TOFCommandCode code) {
         case TOFCommandCode::MACRO_STAGE1_UNBIASED_TDC:        return CommunicationCodes::TOF_Macro_Stage1_Unbiased_TDC;
         case TOFCommandCode::MACRO_STAGE2_PREBREAKDOWN_QDC:    return CommunicationCodes::TOF_Macro_Stage2_Prebreakdown_QDC;
         case TOFCommandCode::MACRO_STAGE3_OPERATIONAL_D:       return CommunicationCodes::TOF_Macro_Stage3_Operational_D;
+        case TOFCommandCode::MACRO_THRESHOLD_SCAN:      return CommunicationCodes::TOF_Macro_Threshold_Scan;
 
         case TOFCommandCode::MACRO_AUTO_RUN_CYCLE:             return CommunicationCodes::TOF_Macro_Auto_Run_Cycle;
 
@@ -217,6 +226,8 @@ inline TOFCommandCode toTOFCommand(CommunicationCodes code) {
         case CommunicationCodes::TOF_Stop_Asic_Temp_Record:            return TOFCommandCode::STOP_ASIC_TEMP_RECORD;
         case CommunicationCodes::TOF_Read_Temperature_Sensors_Single:  return TOFCommandCode::READ_TEMPERATURE_SENSORS_SINGLE;
         case CommunicationCodes::TOF_Send_Pulse_Train:                 return TOFCommandCode::SEND_PULSE_TRAIN; 
+        case CommunicationCodes::TOF_Set_Disc_Threshold:               return TOFCommandCode::SET_DISC_THRESHOLD;
+        case CommunicationCodes::TOF_Load_Disc_Settings:               return TOFCommandCode::LOAD_DISC_SETTINGS;
 
         case CommunicationCodes::TOF_Process_Threshold_Calibration:    return TOFCommandCode::PROCESS_THRESHOLD_CALIBRATION;
         case CommunicationCodes::TOF_Process_TDC_Calibration:          return TOFCommandCode::PROCESS_TDC_CALIBRATION;
@@ -240,6 +251,7 @@ inline TOFCommandCode toTOFCommand(CommunicationCodes code) {
         case CommunicationCodes::TOF_Macro_Stage1_Unbiased_TDC:        return TOFCommandCode::MACRO_STAGE1_UNBIASED_TDC;
         case CommunicationCodes::TOF_Macro_Stage2_Prebreakdown_QDC:    return TOFCommandCode::MACRO_STAGE2_PREBREAKDOWN_QDC; 
         case CommunicationCodes::TOF_Macro_Stage3_Operational_D:       return TOFCommandCode::MACRO_STAGE3_OPERATIONAL_D; 
+        case CommunicationCodes::TOF_Macro_Threshold_Scan:      return TOFCommandCode::MACRO_THRESHOLD_SCAN;
 
         case CommunicationCodes::TOF_Macro_Auto_Run_Cycle:             return TOFCommandCode::MACRO_AUTO_RUN_CYCLE;
 

@@ -6,8 +6,77 @@
 #include <sys/wait.h>
 #include <filesystem>
 #include <cstdlib> 
+#include <fstream>
+#include <sstream>
+#include <memory>
+#include <atomic>
+#include <chrono>
+#include <map>
+#include <algorithm>
+#include <cstdio>
+#include <cctype>
 
 namespace {
+
+// Minimal "key = value" reader for the scan definition file.
+// '#' / ';' start comments (also after a value), [section] lines are ignored, keys are lower-cased.
+std::map<std::string, std::string> readSimpleIni(const std::string& path) {
+    std::ifstream in(path);
+    if (!in) throw std::runtime_error("cannot open scan definition file: " + path);
+    auto trim = [](std::string t) {
+        const auto b = t.find_first_not_of(" \t\r\n");
+        if (b == std::string::npos) return std::string();
+        const auto e = t.find_last_not_of(" \t\r\n");
+        return t.substr(b, e - b + 1);
+    };
+    std::map<std::string, std::string> kv;
+    std::string line;
+    while (std::getline(in, line)) {
+        const auto c = line.find_first_of("#;");
+        if (c != std::string::npos) line.erase(c);
+        line = trim(line);
+        if (line.empty() || line.front() == '[') continue;
+        const auto eq = line.find('=');
+        if (eq == std::string::npos) continue;
+        std::string key = trim(line.substr(0, eq));
+        std::transform(key.begin(), key.end(), key.begin(), [](unsigned char ch) { return std::tolower(ch); });
+        kv[key] = trim(line.substr(eq + 1));
+    }
+    return kv;
+}
+
+// Value of a key in a settings map, or a default
+std::string iniValue(const std::map<std::string, std::string>& kv, const std::string& key, const std::string& def) {
+    const auto it = kv.find(key);
+    return (it != kv.end()) ? it->second : def;
+}
+
+// Parse "5,10,20" (list) and/or "5:30:5" (start:stop:step, stop inclusive); tokens can be mixed.
+// Throws on malformed input.
+std::vector<int> parseIntList(const std::string& text) {
+    std::vector<int> values;
+    std::stringstream ss(text);
+    std::string token;
+    while (std::getline(ss, token, ',')) {
+        const auto b = token.find_first_not_of(" \t");
+        if (b == std::string::npos) continue;
+        const auto e = token.find_last_not_of(" \t");
+        token = token.substr(b, e - b + 1);
+
+        if (token.find(':') == std::string::npos) {
+            values.push_back(std::stoi(token));
+            continue;
+        }
+        int start = 0, stop = 0, step = 0;
+        char c1 = 0, c2 = 0;
+        std::stringstream rs(token);
+        if (!(rs >> start >> c1 >> stop >> c2 >> step) || c1 != ':' || c2 != ':' || step <= 0 || stop < start) {
+            throw std::runtime_error("invalid range '" + token + "' (expected start:stop:step with step > 0)");
+        }
+        for (int v = start; v <= stop; v += step) values.push_back(v);
+    }
+    return values;
+}
 
 std::vector<std::filesystem::path> findFiles(
     const std::filesystem::path& directory,
@@ -228,6 +297,38 @@ GRAMS_TOF_CommandDispatch::GRAMS_TOF_CommandDispatch(
                 argv.size() > 1 ? argv[1] : 20,
                 argv.size() > 2 ? argv[2] : 15,
                 config.getString("main", "disc_settings_table")
+            );
+        });
+    };
+
+    // SET_DISC_THRESHOLD
+    // argv: [vth_t1, vth_t2, vth_e, portID, slaveID, chipID, channelID, backup (optional, 0 = off)]
+    // 0xFFFFFFFF (-1 as int) means "unchanged" for vth_* and "all" for the ID selectors.
+    table_[TOFCommandCode::SET_DISC_THRESHOLD] = [&](const GRAMS_TOF_CommandDispatch::CommandArgs& argv) {
+        return executeSimpleCommand(TOFCommandCode::SET_DISC_THRESHOLD, [&]() {
+            Logger::instance().info("[CommandDispatch] Executing set_disc_threshold.py script...");
+            // Missing trailing args default to -1 (unchanged / all)
+            auto arg = [&](size_t i) { return argv.size() > i ? static_cast<int>(argv[i]) : -1; };
+            // Optional argv[7]: 0 = do not keep a backup of the previous table (used by scans)
+            const bool backup = (argv.size() > 7) ? (argv[7] != 0) : true;
+            return pyint_.runPetsysSetDiscThreshold(
+                "scripts.set_disc_threshold",
+                config.getString("main", "disc_settings_table"),
+                arg(0), arg(1), arg(2), arg(3), arg(4), arg(5), arg(6), backup
+            );
+        });
+    };
+
+    // LOAD_DISC_SETTINGS
+    // Replace disc_settings.tsv with <config dir>/disc_settings_preset.tsv (prepared in advance).
+    table_[TOFCommandCode::LOAD_DISC_SETTINGS] = [&](const GRAMS_TOF_CommandDispatch::CommandArgs& argv) {
+        return executeSimpleCommand(TOFCommandCode::LOAD_DISC_SETTINGS, [&]() {
+            const std::string presetPath = config.getConfigDir() + "/disc_settings_preset.tsv";
+            Logger::instance().info("[CommandDispatch] Loading disc settings from {}", presetPath);
+            return pyint_.runPetsysLoadDiscSettings(
+                "scripts.set_disc_threshold",
+                config.getString("main", "disc_settings_table"),
+                presetPath
             );
         });
     };
@@ -943,7 +1044,8 @@ GRAMS_TOF_CommandDispatch::GRAMS_TOF_CommandDispatch(
         macroLoopThread_ = std::thread([this]() {
             bool success = this->executeMacroSequence("Stage0_Prebreakdown_BN", "stage0_prebreakdown_bn", {
                 TOFCommandCode::RESET_DAQ,
-                TOFCommandCode::READ_TEMPERATURE_SENSORS,
+                //TOFCommandCode::READ_TEMPERATURE_SENSORS,
+                TOFCommandCode::READ_TEMPERATURE_SENSORS_SINGLE,
                 TOFCommandCode::ACQUIRE_THRESHOLD_CALIBRATION_BN,
                 TOFCommandCode::PROCESS_THRESHOLD_CALIBRATION,
                 TOFCommandCode::MAKE_SIMPLE_DISC_SET_TABLE,
@@ -1043,6 +1145,57 @@ GRAMS_TOF_CommandDispatch::GRAMS_TOF_CommandDispatch(
             });
             macroLoopRunning_ = false;
             sendStatusCallback(TOFCommandCode::MACRO_STAGE3_OPERATIONAL_D, success ? 0 : 1);
+        });
+        return true;
+    };
+
+    //  MACRO_THRESHOLD_SCAN
+    // The scan points (T1/T2/E values, order) and the acquisition settings come from <config dir>/threshold_scan.ini.
+    // argv (all optional): [T1 (0xFFFFFFFF = all T1 values), first point (default 0),
+    //                       number of points (0 = to the end), acquisition time per point in sec (0 = use file)]
+    table_[TOFCommandCode::MACRO_THRESHOLD_SCAN] = [&](const GRAMS_TOF_CommandDispatch::CommandArgs& argv) {
+        if (macroLoopRunning_) {
+            Logger::instance().warn("[CommandDispatch] Another macro loop is already active!");
+            sendStatusCallback(TOFCommandCode::MACRO_THRESHOLD_SCAN, 1);
+            return false;
+        }
+        if (macroLoopThread_.joinable()) {
+            macroLoopThread_.join();
+        }
+
+        const int t1Filter = (argv.size() > 0) ? static_cast<int>(argv[0]) : -1;
+        const size_t firstPoint = (argv.size() > 1) ? static_cast<size_t>(argv[1]) : 0;
+        const size_t numPoints  = (argv.size() > 2) ? static_cast<size_t>(argv[2]) : 0;
+        const double acqTimeOverride = (argv.size() > 3) ? static_cast<double>(argv[3]) : 0.0;
+
+        macroLoopRunning_ = true;
+        macroLoopThread_ = std::thread([this, t1Filter, firstPoint, numPoints, acqTimeOverride]() {
+            // Arguments of the scan step (ACQUIRE_SIPM_DATA): [time (sec), hw trigger (0/1)]
+            auto acquireArgs = [acqTimeOverride](const ScanPoint&, const ScanSettings& cfg) -> CommandArgs {
+                const double acqTime = (acqTimeOverride > 0.0) ? acqTimeOverride : std::stod(iniValue(cfg, "acq_time", "300"));
+                const bool hwTrigger = (std::stoi(iniValue(cfg, "hw_trigger", "0")) != 0);
+                if (acqTime < 1.0) throw std::runtime_error("acq_time must be at least 1 s");
+                return { static_cast<uint32_t>(acqTime), hwTrigger ? 1u : 0u };
+            };
+
+            // The macro, run once per scan point (thresholds are set right before ACQUIRE_SIPM_DATA).
+            // Bias must already be on (set by the operator).
+            bool success = this->executeThresholdScan("ThresholdScan", "threshold_scan", {
+                TOFCommandCode::RESET_DAQ,
+                TOFCommandCode::READ_TEMPERATURE_SENSORS_SINGLE,
+                TOFCommandCode::ACQUIRE_THRESHOLD_CALIBRATION_D,
+                TOFCommandCode::START_ASIC_TEMP_RECORD,
+                TOFCommandCode::ACQUIRE_SIPM_DATA,
+                TOFCommandCode::SEND_PULSE_TRAIN,
+                TOFCommandCode::STOP_ASIC_TEMP_RECORD,
+                TOFCommandCode::CONVERT_RAW_TO_RAW,
+                TOFCommandCode::CONVERT_STG1_TO_STG2,
+                TOFCommandCode::PROCESS_QA_IRIDIUM,
+                TOFCommandCode::READ_TEMPERATURE_SENSORS_SINGLE
+            }, TOFCommandCode::ACQUIRE_SIPM_DATA, acquireArgs, t1Filter, firstPoint, numPoints);
+
+            macroLoopRunning_ = false;
+            sendStatusCallback(TOFCommandCode::MACRO_THRESHOLD_SCAN, success ? 0 : 1);
         });
         return true;
     };
@@ -1262,10 +1415,167 @@ bool GRAMS_TOF_CommandDispatch::executeSimpleCommand(TOFCommandCode code, std::f
     return success;
 }
 
+bool GRAMS_TOF_CommandDispatch::executeThresholdScan(
+    const std::string& macroName,
+    const std::string& vaultSubDir,
+    const std::vector<TOFCommandCode>& sequence,
+    TOFCommandCode scanStep,
+    const std::function<CommandArgs(const ScanPoint&, const ScanSettings&)>& scanStepArgs,
+    int t1Filter, size_t firstPoint, size_t numPoints)
+{
+    auto& config = GRAMS_TOF_Config::instance();
+
+    try {
+        // ---- Scan definition from <config dir>/threshold_scan.ini (defaults if a key is absent) ----
+        // A separate file keeps the flight config.ini untouched.
+        const std::string scanDefPath = config.getConfigDir() + "/threshold_scan.ini";
+        const ScanSettings scanDef = readSimpleIni(scanDefPath);
+        Logger::instance().info("[CommandDispatch][{}] Scan definition: {}", macroName, scanDefPath);
+
+        std::map<std::string, std::vector<int>> values;
+        values["t1"] = parseIntList(iniValue(scanDef, "t1", "20"));
+        values["t2"] = parseIntList(iniValue(scanDef, "t2", "20"));
+        values["e"]  = parseIntList(iniValue(scanDef, "e",  "15"));
+
+        // Loop order, outermost first (e.g. "t1,t2,e": E changes fastest)
+        std::vector<std::string> order;
+        {
+            std::stringstream ss(iniValue(scanDef, "order", "t1,t2,e"));
+            std::string tok;
+            while (std::getline(ss, tok, ',')) {
+                const auto b = tok.find_first_not_of(" \t");
+                const auto e = tok.find_last_not_of(" \t");
+                if (b != std::string::npos) order.push_back(tok.substr(b, e - b + 1));
+            }
+            std::vector<std::string> sorted = order;
+            std::sort(sorted.begin(), sorted.end());
+            if (sorted != std::vector<std::string>{"e", "t1", "t2"})
+                throw std::runtime_error("'order' must list t1, t2 and e exactly once");
+        }
+
+        // ---- Validate the thresholds before running anything ----
+        for (const auto& [name, list] : values) {
+            if (list.empty()) throw std::runtime_error("empty value list for " + name);
+            for (int v : list) {
+                if (v < 0 || v > 63) throw std::runtime_error(name + "=" + std::to_string(v) + " is out of range [0, 63]");
+            }
+        }
+
+        // ---- Full point list (index -> T1, T2, E), then the selection to run ----
+        std::vector<ScanPoint> allPoints;
+        for (int a : values[order[0]]) for (int b : values[order[1]]) for (int c : values[order[2]]) {
+            std::map<std::string, int> cur{{order[0], a}, {order[1], b}, {order[2], c}};
+            allPoints.push_back({allPoints.size(), cur["t1"], cur["t2"], cur["e"]});
+        }
+
+        std::vector<size_t> selected;
+        for (size_t i = 0; i < allPoints.size(); ++i) {
+            if (t1Filter < 0 || allPoints[i].t1 == t1Filter) selected.push_back(i);
+        }
+        if (selected.empty()) throw std::runtime_error("no scan point with T1=" + std::to_string(t1Filter));
+        if (firstPoint >= selected.size()) {
+            throw std::runtime_error("first point " + std::to_string(firstPoint) + " is beyond the " +
+                                     std::to_string(selected.size()) + " selected points");
+        }
+        const size_t lastPoint = (numPoints == 0) ? selected.size() : std::min(selected.size(), firstPoint + numPoints);
+
+        // The scan step must appear exactly once in the macro
+        const auto scanPos = std::find(sequence.begin(), sequence.end(), scanStep);
+        if (scanPos == sequence.end() || std::count(sequence.begin(), sequence.end(), scanStep) != 1)
+            throw std::runtime_error("the macro must contain the scan step exactly once");
+
+        Logger::instance().info("[CommandDispatch][{}] {} points in the plan, {} selected; running {} of them",
+                                macroName, allPoints.size(), selected.size(), lastPoint - firstPoint);
+
+        // Save the full plan (persistent) so that point indices can be looked up later
+        {
+            const std::string planPath = config.makeFilePathWithTimestamp(
+                config.getSTG0Dir(false), "scan_plan", config.getCurrentTimestamp(), "tsv");
+            std::ofstream plan(planPath);
+            plan << "#index\tT1\tT2\tE\n";
+            for (const auto& p : allPoints) plan << p.index << "\t" << p.t1 << "\t" << p.t2 << "\t" << p.e << "\n";
+            Logger::instance().info("[CommandDispatch][{}] Scan plan written to {}", macroName, planPath);
+        }
+
+        // ---- Build the macro of every point first, so that invalid settings stop the scan before it starts ----
+        const uint32_t kAll = 0xFFFFFFFF;   // -1 as int: "all" for the ID selectors of SET_DISC_THRESHOLD
+        std::vector<std::vector<MacroStep>> pointSteps;
+        std::vector<std::string> pointNames;
+        for (size_t k = firstPoint; k < lastPoint; ++k) {
+            const ScanPoint& p = allPoints[selected[k]];
+            std::vector<MacroStep> steps;
+            for (const auto code : sequence) {
+                if (code == scanStep) {
+                    // Uniform thresholds on all channels, no per-point backup
+                    steps.emplace_back(TOFCommandCode::SET_DISC_THRESHOLD, CommandArgs{
+                        static_cast<uint32_t>(p.t1), static_cast<uint32_t>(p.t2), static_cast<uint32_t>(p.e),
+                        kAll, kAll, kAll, kAll, 0});
+                    steps.emplace_back(code, scanStepArgs(p, scanDef));
+                } else {
+                    steps.emplace_back(code);
+                }
+            }
+            pointSteps.push_back(std::move(steps));
+            char name[32];
+            std::snprintf(name, sizeof(name), "%02d_%02d_%02d", p.t1, p.t2, p.e);
+            pointNames.push_back(name);
+        }
+
+        // ---- Run the macro for each point in its own vault directory ----
+        const std::string scanLogPath = config.getSTG0Dir(false) + "/scan_log.tsv";
+        bool allOk = true;
+        for (size_t i = 0; i < pointSteps.size(); ++i) {
+            if (!macroLoopRunning_) {
+                Logger::instance().warn("[CommandDispatch][{}] Stop flag detected. Aborting scan.", macroName);
+                allOk = false;
+                break;
+            }
+            const ScanPoint& p = allPoints[selected[firstPoint + i]];
+            Logger::instance().info("[CommandDispatch][{}] --- Point {} ({}/{}): T1={} T2={} E={} ---",
+                                    macroName, p.index, i + 1, pointSteps.size(), p.t1, p.t2, p.e);
+
+            const bool ok = executeMacroSteps(macroName + "_" + pointNames[i],
+                                              vaultSubDir + "/" + pointNames[i], pointSteps[i]);
+            {
+                const bool newFile = !std::filesystem::exists(scanLogPath);
+                std::ofstream log(scanLogPath, std::ios::app);
+                if (newFile) log << "#timestamp\tindex\tT1\tT2\tE\tstatus\tvault_subdir\n";
+                log << config.getCurrentTimestamp() << "\t" << p.index << "\t" << p.t1 << "\t" << p.t2 << "\t" << p.e
+                    << "\t" << (ok ? "OK" : "FAILED") << "\t" << vaultSubDir << "/" << pointNames[i] << "\n";
+            }
+            if (!ok) {
+                Logger::instance().error("[CommandDispatch][{}] Point {} failed. Aborting scan.", macroName, p.index);
+                allOk = false;
+                break;
+            }
+        }
+
+        Logger::instance().info("[CommandDispatch][{}] Scan {}. disc_settings.tsv now holds the last scan point: "
+                                "run Stage0 or LOAD_DISC_SETTINGS before normal operation.",
+                                macroName, allOk ? "completed" : "ended with errors");
+        return allOk;
+    } catch (const std::exception& ex) {
+        Logger::instance().error("[CommandDispatch][{}] Not started: {}", macroName, ex.what());
+        return false;
+    }
+}
+
 bool GRAMS_TOF_CommandDispatch::executeMacroSequence(
     const std::string& macroName, 
     const std::string& vaultSubDir, 
     const std::vector<TOFCommandCode>& sequence) 
+{
+    // Plain command list: every step runs without arguments
+    std::vector<MacroStep> steps;
+    steps.reserve(sequence.size());
+    for (const auto code : sequence) steps.emplace_back(code);
+    return executeMacroSteps(macroName, vaultSubDir, steps);
+}
+
+bool GRAMS_TOF_CommandDispatch::executeMacroSteps(
+    const std::string& macroName, 
+    const std::string& vaultSubDir, 
+    const std::vector<MacroStep>& sequence) 
 {
     Logger::instance().info("[CommandDispatch][{}] Starting macro sequence...", macroName);
     auto& config = GRAMS_TOF_Config::instance();
@@ -1287,7 +1597,7 @@ bool GRAMS_TOF_CommandDispatch::executeMacroSequence(
     }
 
     for (size_t i = 0; i < sequence.size(); ++i) {
-        const auto cmd = sequence[i];
+        const auto cmd = sequence[i].code;
         if (!macroLoopRunning_) {
             Logger::instance().warn("[CommandDispatch][{}] Stop flag detected mid-sequence. Aborting.", macroName);
             if (!vaultSubDir.empty()) config.clearVaultPath();
@@ -1296,7 +1606,7 @@ bool GRAMS_TOF_CommandDispatch::executeMacroSequence(
 
         Logger::instance().info("[CommandDispatch][{}] Executing step: 0x{:04X}", macroName, static_cast<uint16_t>(cmd));
         
-        if (!this->dispatch(cmd, {})) {
+        if (!this->dispatch(cmd, sequence[i].args)) {
             Logger::instance().error("[CommandDispatch][{}] Step 0x{:04X} failed. Aborting macro.", macroName, static_cast<uint16_t>(cmd));
             if (!vaultSubDir.empty()) config.clearVaultPath();
             macroLoopRunning_ = false;
@@ -1309,7 +1619,7 @@ bool GRAMS_TOF_CommandDispatch::executeMacroSequence(
 
         // ACQUIRE_SIPM_DATA + SEND_PULSE_TRAIN
         if (cmd == TOFCommandCode::ACQUIRE_SIPM_DATA && i + 1 < sequence.size() &&
-            sequence[i + 1] == TOFCommandCode::SEND_PULSE_TRAIN) {
+            sequence[i + 1].code == TOFCommandCode::SEND_PULSE_TRAIN) {
             ++i; // consume the SEND_PULSE_TRAIN step here
             Logger::instance().info("[CommandDispatch][{}] Waiting 4 s after DAQ start before SEND_PULSE_TRAIN", macroName);
             std::this_thread::sleep_for(std::chrono::seconds(4));
